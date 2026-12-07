@@ -113,6 +113,10 @@ public abstract class BaseOverlayButton {
         return 500L;
     }
 
+    protected boolean attachInsideActivityWindow() {
+        return false;
+    }
+
     public void show(int startX, int startY) {
         if (isShowing || isHiding) return;
         if (pendingShowRunnable != null) {
@@ -125,6 +129,10 @@ public abstract class BaseOverlayButton {
     private void showInternal(int startX, int startY) {
         pendingShowRunnable = null;
         if (isShowing || isHiding || activity.isFinishing() || activity.isDestroyed()) return;
+        if (attachInsideActivityWindow()) {
+            showFallback(startX, startY);
+            return;
+        }
         
         try {
             overlayView = LayoutInflater.from(activity).inflate(getLayoutResource(), null);

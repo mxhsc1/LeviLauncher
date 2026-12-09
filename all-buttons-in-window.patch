@@ -1,0 +1,296 @@
+From a8507c18d69d1614a2311b95e445ac4bb808a488 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 9 Dec 2026 07:27:59 +0530
+Subject: [PATCH] Draw all overlay buttons inside the game window
+
+Quick drop and the other buttons still opened their own windows. Also keep
+in-window buttons above HudOverlay and draggable only in the HUD editor.
+Removes the stray patch file. Not built or tested.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_013gztryryC8fQnznEDk1pJR
+---
+ .../inbuilt/overlay/BaseOverlayButton.java    |  11 +-
+ .../inbuilt/overlay/HotbarSlotOverlay.java    |   5 -
+ .../inbuilt/overlay/VirtualCursorOverlay.java |   6 +
+ overlay-single-window.patch                   | 182 ------------------
+ 4 files changed, 12 insertions(+), 192 deletions(-)
+ delete mode 100644 overlay-single-window.patch
+
+diff --git a/app/src/main/java/org/levimc/launcher/core/mods/inbuilt/overlay/BaseOverlayButton.java b/app/src/main/java/org/levimc/launcher/core/mods/inbuilt/overlay/BaseOverlayButton.java
+index bff1c87..3712a3a 100644
+--- a/app/src/main/java/org/levimc/launcher/core/mods/inbuilt/overlay/BaseOverlayButton.java
++++ b/app/src/main/java/org/levimc/launcher/core/mods/inbuilt/overlay/BaseOverlayButton.java
+@@ -114,7 +114,7 @@ public abstract class BaseOverlayButton {
+     }
+ 
+     protected boolean attachInsideActivityWindow() {
+-        return false;
++        return true;
+     }
+ 
+     public void show(int startX, int startY) {
+@@ -207,6 +207,7 @@ public abstract class BaseOverlayButton {
+         params.topMargin = position.y;
+ 
+         overlayView.setOnTouchListener(this::handleTouchFallback);
++        overlayView.setElevation(101f); // above HudOverlay (100f)
+         overlayView.setVisibility(View.GONE);
+         rootView.addView(overlayView, params);
+         isShowing = true;
+@@ -399,11 +400,11 @@ public abstract class BaseOverlayButton {
+                 float dx = event.getRawX() - initialTouchX;
+                 float dy = event.getRawY() - initialTouchY;
+                 if (Math.abs(dx) > DRAG_THRESHOLD || Math.abs(dy) > DRAG_THRESHOLD) {
+-                    if (!isLocked || isHudEditorMode) {
++                    if (isHudEditorMode) {
+                         isDragging = true;
+                     }
+                 }
+-                if (isDragging && (!isLocked || isHudEditorMode)) {
++                if (isDragging && isHudEditorMode) {
+                     OverlayBounds.Position position = OverlayBounds.clampPosition(
+                         activity, overlayView, (int) (initialX + dx), (int) (initialY + dy));
+                     params.leftMargin = position.x;
+@@ -411,7 +412,7 @@ public abstract class BaseOverlayButton {
+                     overlayView.setLayoutParams(params);
+                     notifyOverlayGeometryChanged();
+                 }
+-                return isHudEditorMode || !isLocked || !isDragging;
++                return true;
+ 
+             case MotionEvent.ACTION_UP:
+                 long elapsed = SystemClock.uptimeMillis() - touchDownTime;
+@@ -421,7 +422,7 @@ public abstract class BaseOverlayButton {
+ 
+                 if (!wasDragging && elapsed < TAP_TIMEOUT && !isHudEditorMode) {
+                     handler.post(this::onButtonClick);
+-                } else if (isDragging && (!isLocked || isHudEditorMode)) {
++                } else if (isDragging && isHudEditorMode) {
+                     savePosition(params.leftMargin, params.topMargin);
+                 }
+                 if (!isHudEditorMode) {
+diff --git a/app/src/main/java/org/levimc/launcher/core/mods/inbuilt/overlay/HotbarSlotOverlay.java b/app/src/main/java/org/levimc/launcher/core/mods/inbuilt/overlay/HotbarSlotOverlay.java
+index 6786051..d291de4 100644
+--- a/app/src/main/java/org/levimc/launcher/core/mods/inbuilt/overlay/HotbarSlotOverlay.java
++++ b/app/src/main/java/org/levimc/launcher/core/mods/inbuilt/overlay/HotbarSlotOverlay.java
+@@ -59,11 +59,6 @@ public final class HotbarSlotOverlay extends BaseOverlayButton {
+         return getModId();
+     }
+ 
+-    @Override
+-    protected boolean attachInsideActivityWindow() {
+-        return true;
+-    }
+-
+     @Override
+     protected int getIconResource() {
+         return 0;
+diff --git a/app/src/main/java/org/levimc/launcher/core/mods/inbuilt/overlay/VirtualCursorOverlay.java b/app/src/main/java/org/levimc/launcher/core/mods/inbuilt/overlay/VirtualCursorOverlay.java
+index 72fece5..8715ee1 100644
+--- a/app/src/main/java/org/levimc/launcher/core/mods/inbuilt/overlay/VirtualCursorOverlay.java
++++ b/app/src/main/java/org/levimc/launcher/core/mods/inbuilt/overlay/VirtualCursorOverlay.java
+@@ -7,6 +7,12 @@ import org.levimc.launcher.R;
+ import org.levimc.launcher.core.mods.inbuilt.model.ModIds;
+ 
+ public class VirtualCursorOverlay extends BaseOverlayButton {
++    // Needs its own window: the activity swallows touches while the cursor is active.
++    @Override
++    protected boolean attachInsideActivityWindow() {
++        return false;
++    }
++
+ 
+     public VirtualCursorOverlay(Activity activity) {
+         super(activity);
+diff --git a/overlay-single-window.patch b/overlay-single-window.patch
+deleted file mode 100644
+index 9f3aacf..0000000
+--- a/overlay-single-window.patch
++++ /dev/null
+@@ -1,182 +0,0 @@
+-diff --git a/app/src/main/java/org/levimc/launcher/core/mods/inbuilt/overlay/BaseOverlayButton.java b/app/src/main/java/org/levimc/launcher/core/mods/inbuilt/overlay/BaseOverlayButton.java
+-index 4a95806..80d5372 100644
+---- a/app/src/main/java/org/levimc/launcher/core/mods/inbuilt/overlay/BaseOverlayButton.java
+-+++ b/app/src/main/java/org/levimc/launcher/core/mods/inbuilt/overlay/BaseOverlayButton.java
+-@@ -126,50 +126,11 @@ public abstract class BaseOverlayButton {
+-         pendingShowRunnable = null;
+-         if (isShowing || isHiding || activity.isFinishing() || activity.isDestroyed()) return;
+-         
+--        try {
+--            overlayView = LayoutInflater.from(activity).inflate(getLayoutResource(), null);
+--            if (overlayView instanceof ImageButton) {
+--                ImageButton btn = (ImageButton) overlayView;
+--                if (getIconResource() != 0) {
+--                    btn.setImageResource(getIconResource());
+--                }
+--                btn.setScaleType(ImageButton.ScaleType.FIT_CENTER);
+--            }
+--            configureOverlayView(overlayView);
+--
+--            int buttonWidth = getButtonWidthPx();
+--            int buttonHeight = getButtonHeightPx();
+--            wmParams = new WindowManager.LayoutParams(
+--                buttonWidth,
+--                buttonHeight,
+--                WindowManager.LayoutParams.TYPE_APPLICATION_PANEL,
+--                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+--                    | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+--                    | WindowManager.LayoutParams.FLAG_SPLIT_TOUCH
+--                    | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+--                PixelFormat.TRANSLUCENT
+--            );
+--            wmParams.gravity = Gravity.TOP | Gravity.START;
+--            OverlayBounds.Position position = OverlayBounds.clampPosition(
+--                activity, startX, startY, buttonWidth, buttonHeight);
+--            wmParams.x = position.x;
+--            wmParams.y = position.y;
+--            wmParams.token = activity.getWindow().getDecorView().getWindowToken();
+--
+--            overlayView.setOnTouchListener(this::handleTouch);
+--            overlayView.setVisibility(View.GONE);
+--            windowManager.addView(overlayView, wmParams);
+--            isShowing = true;
+--            applyOpacity();
+--            updateLockState();
+--            notifyOverlayGeometryChanged();
+--            refreshRuntimeVisibility();
+--        } catch (Exception e) {
+--            showFallback(startX, startY);
+--        }
+-+        // Share the game window: no extra compositor layer per button.
+-+        showInView(startX, startY);
+-     }
+- 
+--    private void showFallback(int startX, int startY) {
+-+    private void showInView(int startX, int startY) {
+-         if (isShowing) return;
+-         
+-         ViewGroup rootView = activity.findViewById(android.R.id.content);
+-@@ -198,7 +159,8 @@ public abstract class BaseOverlayButton {
+-         params.leftMargin = position.x;
+-         params.topMargin = position.y;
+- 
+--        overlayView.setOnTouchListener(this::handleTouchFallback);
+-+        overlayView.setOnTouchListener(this::handleTouch);
+-+        overlayView.setElevation(101f); // above HudOverlay (100f)
+-         overlayView.setVisibility(View.GONE);
+-         rootView.addView(overlayView, params);
+-         isShowing = true;
+-@@ -292,80 +254,11 @@ public abstract class BaseOverlayButton {
+-         notifyOverlayGeometryChanged();
+-     }
+- 
+--    private boolean handleTouch(View v, MotionEvent event) {
+--        switch (event.getActionMasked()) {
+--            case MotionEvent.ACTION_DOWN:
+--                if (isHudEditorMode) {
+--                    InbuiltOverlayManager manager = InbuiltOverlayManager.getInstance();
+--                    if (manager != null) {
+--                        manager.selectHudEditorOverlay(this);
+--                    }
+--                }
+--                initialX = wmParams.x;
+--                initialY = wmParams.y;
+--                initialTouchX = event.getRawX();
+--                initialTouchY = event.getRawY();
+--                isDragging = false;
+--                touchDownTime = SystemClock.uptimeMillis();
+--                v.getParent().requestDisallowInterceptTouchEvent(!isLocked || isHudEditorMode);
+--                if (!isHudEditorMode) {
+--                    onButtonPressStart();
+--                }
+--                return true;
+--
+--            case MotionEvent.ACTION_MOVE:
+--                float dx = event.getRawX() - initialTouchX;
+--                float dy = event.getRawY() - initialTouchY;
+--                if (Math.abs(dx) > DRAG_THRESHOLD || Math.abs(dy) > DRAG_THRESHOLD) {
+--                    if (isHudEditorMode) {
+--                        isDragging = true;
+--                    }
+--                }
+--                if (isDragging && isHudEditorMode && windowManager != null && overlayView != null) {
+--                    OverlayBounds.Position position = OverlayBounds.clampPosition(
+--                        activity, overlayView, (int) (initialX + dx), (int) (initialY + dy));
+--                    wmParams.x = position.x;
+--                    wmParams.y = position.y;
+--                    windowManager.updateViewLayout(overlayView, wmParams);
+--                    notifyOverlayGeometryChanged();
+--                }
+--                return isHudEditorMode || !isDragging;
+--
+--            case MotionEvent.ACTION_UP:
+--                long elapsed = SystemClock.uptimeMillis() - touchDownTime;
+--                float totalDx = event.getRawX() - initialTouchX;
+--                float totalDy = event.getRawY() - initialTouchY;
+--                boolean wasDragging = Math.abs(totalDx) > DRAG_THRESHOLD || Math.abs(totalDy) > DRAG_THRESHOLD;
+--
+--                if (!wasDragging && elapsed < TAP_TIMEOUT && !isHudEditorMode) {
+--                    handler.post(this::onButtonClick);
+--                } else if (isDragging && isHudEditorMode) {
+--                    savePosition(wmParams.x, wmParams.y);
+--                }
+--                if (!isHudEditorMode) {
+--                    onButtonPressEnd();
+--                }
+--                isDragging = false;
+--                v.getParent().requestDisallowInterceptTouchEvent(false);
+--                return true;
+--
+--            case MotionEvent.ACTION_CANCEL:
+--            case MotionEvent.ACTION_OUTSIDE:
+--                if (!isHudEditorMode) {
+--                    onButtonPressEnd();
+--                }
+--                isDragging = false;
+--                v.getParent().requestDisallowInterceptTouchEvent(false);
+--                return false;
+--        }
+--        return false;
+--    }
+--
+-     protected void savePosition(int x, int y) {
+-         InbuiltModManager.getInstance(activity).setOverlayPosition(getModId(), x, y);
+-     }
+- 
+--    private boolean handleTouchFallback(View v, MotionEvent event) {
+-+    private boolean handleTouch(View v, MotionEvent event) {
+-         FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) overlayView.getLayoutParams();
+-         switch (event.getActionMasked()) {
+-             case MotionEvent.ACTION_DOWN:
+-@@ -391,11 +284,11 @@ public abstract class BaseOverlayButton {
+-                 float dx = event.getRawX() - initialTouchX;
+-                 float dy = event.getRawY() - initialTouchY;
+-                 if (Math.abs(dx) > DRAG_THRESHOLD || Math.abs(dy) > DRAG_THRESHOLD) {
+--                    if (!isLocked || isHudEditorMode) {
+-+                    if (isHudEditorMode) {
+-                         isDragging = true;
+-                     }
+-                 }
+--                if (isDragging && (!isLocked || isHudEditorMode)) {
+-+                if (isDragging && isHudEditorMode) {
+-                     OverlayBounds.Position position = OverlayBounds.clampPosition(
+-                         activity, overlayView, (int) (initialX + dx), (int) (initialY + dy));
+-                     params.leftMargin = position.x;
+-@@ -403,7 +296,7 @@ public abstract class BaseOverlayButton {
+-                     overlayView.setLayoutParams(params);
+-                     notifyOverlayGeometryChanged();
+-                 }
+--                return isHudEditorMode || !isLocked || !isDragging;
+-+                return true;
+- 
+-             case MotionEvent.ACTION_UP:
+-                 long elapsed = SystemClock.uptimeMillis() - touchDownTime;
+-@@ -413,7 +306,7 @@ public abstract class BaseOverlayButton {
+- 
+-                 if (!wasDragging && elapsed < TAP_TIMEOUT && !isHudEditorMode) {
+-                     handler.post(this::onButtonClick);
+--                } else if (isDragging && (!isLocked || isHudEditorMode)) {
+-+                } else if (isDragging && isHudEditorMode) {
+-                     savePosition(params.leftMargin, params.topMargin);
+-                 }
+-                 if (!isHudEditorMode) {
+-- 
+2.43.0
+

@@ -114,7 +114,7 @@ public abstract class BaseOverlayButton {
     }
 
     protected boolean attachInsideActivityWindow() {
-        return false;
+        return true;
     }
 
     public void show(int startX, int startY) {
@@ -207,6 +207,7 @@ public abstract class BaseOverlayButton {
         params.topMargin = position.y;
 
         overlayView.setOnTouchListener(this::handleTouchFallback);
+        overlayView.setElevation(101f); // above HudOverlay (100f)
         overlayView.setVisibility(View.GONE);
         rootView.addView(overlayView, params);
         isShowing = true;
@@ -399,11 +400,11 @@ public abstract class BaseOverlayButton {
                 float dx = event.getRawX() - initialTouchX;
                 float dy = event.getRawY() - initialTouchY;
                 if (Math.abs(dx) > DRAG_THRESHOLD || Math.abs(dy) > DRAG_THRESHOLD) {
-                    if (!isLocked || isHudEditorMode) {
+                    if (isHudEditorMode) {
                         isDragging = true;
                     }
                 }
-                if (isDragging && (!isLocked || isHudEditorMode)) {
+                if (isDragging && isHudEditorMode) {
                     OverlayBounds.Position position = OverlayBounds.clampPosition(
                         activity, overlayView, (int) (initialX + dx), (int) (initialY + dy));
                     params.leftMargin = position.x;
@@ -411,7 +412,7 @@ public abstract class BaseOverlayButton {
                     overlayView.setLayoutParams(params);
                     notifyOverlayGeometryChanged();
                 }
-                return isHudEditorMode || !isLocked || !isDragging;
+                return true;
 
             case MotionEvent.ACTION_UP:
                 long elapsed = SystemClock.uptimeMillis() - touchDownTime;
@@ -421,7 +422,7 @@ public abstract class BaseOverlayButton {
 
                 if (!wasDragging && elapsed < TAP_TIMEOUT && !isHudEditorMode) {
                     handler.post(this::onButtonClick);
-                } else if (isDragging && (!isLocked || isHudEditorMode)) {
+                } else if (isDragging && isHudEditorMode) {
                     savePosition(params.leftMargin, params.topMargin);
                 }
                 if (!isHudEditorMode) {

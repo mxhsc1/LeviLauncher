@@ -60,11 +60,6 @@ public final class HotbarSlotOverlay extends BaseOverlayButton {
     }
 
     @Override
-    protected boolean attachInsideActivityWindow() {
-        return true;
-    }
-
-    @Override
     protected int getIconResource() {
         return 0;
     }
